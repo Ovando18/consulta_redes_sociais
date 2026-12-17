@@ -29,7 +29,7 @@ $('f').onsubmit=async e=>{
  catch{$('msg').textContent='Falha na conexão com o painel.';return}
  if(j.erro){$('msg').textContent=j.erro;return}
  $('msg').textContent='';$('obs').hidden=false;
- if(!j.candidatos.length){$('r').innerHTML=`<p><b>${esc(j.perfil)}: CNPJ não encontrado.</b> Páginas lidas: ${+j.paginas}. CNPJs vistos nelas: ${+j.cnpjs}. Tente informar o nome e a cidade; se não achar, registre a evidência no processo.</p>`;return}
+ if(!j.candidatos.length){$('r').innerHTML=`<p><b>${esc(j.perfil)}: CNPJ não encontrado.</b> Páginas lidas: ${+j.paginas}. CNPJs vistos nelas: ${+j.cnpjs}. Tente informar o nome e a cidade; se não achar, registre a evidência no processo.</p>`+'<h2>CNPJs descartados (diagnóstico)</h2><ul>'+(j.descartados||[]).map(x=>'<li>'+esc(x.cnpj)+': '+esc(x.motivo)+'</li>').join('')+'</ul>';return}
  $('r').innerHTML=`<p>Perfil ${esc(j.perfil)}, consultado em ${esc(new Date(j.consulta).toLocaleString('pt-BR'))}</p>`+j.candidatos.map(c=>
   `<h2>${esc(c.razao)}</h2><table>`+linha('Grau de confiança',esc(c.confianca))+
   [['CNPJ',c.cnpj],['Nome fantasia',c.fantasia],['Situação',c.situacao],['Atividade',c.atividade],['Município',c.municipio]].map(([k,v])=>linha(k,esc(v))).join('')+

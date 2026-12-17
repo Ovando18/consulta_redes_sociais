@@ -44,11 +44,17 @@ async function tavily(query) {
 }
 const textoDe = p => [p.title, p.url, p.content, p.raw_content].join(' ');
 
+// tenta a BrasilAPI e, se falhar, a Minha Receita (mesmo formato de resposta)
 async function receita(cnpj) {
-  try {
-    const r = await fetch('https://brasilapi.com.br/api/cnpj/v1/' + cnpj);
-    return r.ok ? await r.json() : null;
-  } catch { return null; }
+  const falhas = [];
+  for (const [nome, base] of [['BrasilAPI', 'https://brasilapi.com.br/api/cnpj/v1/'], ['Minha Receita', 'https://minhareceita.org/']]) {
+    try {
+      const r = await fetch(base + cnpj, { headers: { 'User-Agent': 'painel-fiscalizacao/1.0', Accept: 'application/json' }, signal: AbortSignal.timeout(4000) });
+      if (r.ok) return { d: await r.json() };
+      falhas.push(nome + ' HTTP ' + r.status);
+    } catch { falhas.push(nome + ' sem resposta'); }
+  }
+  return { d: null, falha: falhas.join(', ') };
 }
 
 export default async req => {
@@ -77,11 +83,17 @@ export default async req => {
       }
     }
     const cand = [];
-    for (const a of [...achados.values()].sort((x, y) => y.ligado - x.ligado || y.fontes.size - x.fontes.size).slice(0, 8)) {
-      const d = await receita(a.cnpj);
+    const descartados = [];
+    for (const a of [...achados.values()].sort((x, y) => y.ligado - x.ligado || y.fontes.size - x.fontes.size).slice(0, 15)) {
+      const { d, falha } = await receita(a.cnpj);
       const parecido = !!d && [d.nome_fantasia, d.razao_social]
         .some(n => nomeCombina(h, n) || (nome && nomeCombina(nome, n)));
-      if (!a.ligado && !parecido) continue;
+      if (!a.ligado && !parecido) {
+        // MEI / empresário individual: o nome é de pessoa, não é listado
+        const pessoal = d && (d.opcao_pelo_mei || d.codigo_natureza_juridica === 2135);
+        descartados.push({ cnpj: a.cnpj, motivo: !d ? 'cadastro não consultado (' + falha + ')' : pessoal ? 'nome não combina (individual)' : 'nome não combina: ' + String(d.razao_social).replace(/\d{11}/g, '***') });
+        continue;
+      }
       const individual = d && (d.opcao_pelo_mei || d.codigo_natureza_juridica === 2135);
       cand.push({
         cnpj: a.cnpj,
@@ -107,7 +119,7 @@ export default async req => {
       contratos = r.filter(p => extrairCnpjs(textoDe(p)).includes(c.cnpj) || limpa(textoDe(p)).includes(limpa(c.razao)))
         .map(p => ({ titulo: p.title, url: p.url }));
     }
-    return json({ perfil: '@' + h, consulta: new Date().toISOString(), candidatos: cand, contratos, paginas: paginas.length, cnpjs: achados.size });
+    return json({ perfil: '@' + h, consulta: new Date().toISOString(), candidatos: cand, contratos, paginas: paginas.length, cnpjs: achados.size, descartados });
   } catch (e) {
     return json({ erro: e.message }, 502);
   }
