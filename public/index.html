@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fiscalização - do @ ao CNPJ</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:900px;margin:0 auto;padding:16px;color:#1c2430}h1{font-size:1.4rem;color:#0b4f8a}
+h2{font-size:1.05rem;border-bottom:2px solid #0b4f8a;padding-bottom:4px}input,textarea{width:100%;box-sizing:border-box;padding:8px;margin:4px 0;border:1px solid #bbc4cf;border-radius:6px;font:inherit}
+button{padding:10px 16px;margin:6px 6px 0 0;border:0;border-radius:6px;background:#0b4f8a;color:#fff;cursor:pointer}
+table{width:100%;border-collapse:collapse;font-size:.9rem}td,th{border:1px solid #d5dbe2;padding:6px;text-align:left;vertical-align:top;word-break:break-word}th{width:28%;background:#f2f5f8}
+@media print{.tela{display:none}}
+</style></head><body>
+<h1>Fiscalização de empresas: do @ ao CNPJ</h1>
+<form class="tela" id="f">
+<input id="perfil" placeholder="@empresa ou link do perfil" required>
+<input id="senha" type="password" placeholder="Senha do painel" required>
+<button>Buscar</button> <button type="button" onclick="print()">Imprimir / PDF</button>
+</form>
+<p id="msg" role="status"></p><div id="r"></div>
+<textarea id="obs" rows="5" placeholder="Registro no Crea, ARTs, evidências e observações do fiscal" hidden></textarea>
+<script>
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const link=(u,t)=>/^https?:\/\//.test(u)?`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t||u)}</a>`:'';
+const linha=(k,v)=>`<tr><th>${k}</th><td>${v||'não informado'}</td></tr>`;
+$('f').onsubmit=async e=>{
+ e.preventDefault();$('r').innerHTML='';$('obs').hidden=true;$('obs').value='';$('msg').textContent='Buscando...';
+ let j;
+ try{const r=await fetch('/api/buscar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({perfil:$('perfil').value,senha:$('senha').value})});j=await r.json()}
+ catch{$('msg').textContent='Falha na conexão com o painel.';return}
+ if(j.erro){$('msg').textContent=j.erro;return}
+ $('msg').textContent='';$('obs').hidden=false;
+ if(!j.candidatos.length){$('r').innerHTML=`<p><b>${esc(j.perfil)}: CNPJ não encontrado.</b> Siga com o registro da evidência no processo.</p>`;return}
+ $('r').innerHTML=`<p>Perfil ${esc(j.perfil)}, consultado em ${esc(new Date(j.consulta).toLocaleString('pt-BR'))}</p>`+j.candidatos.map(c=>
+  `<h2>${esc(c.razao)}</h2><table>`+linha('Grau de confiança',esc(c.confianca))+
+  [['CNPJ',c.cnpj],['Nome fantasia',c.fantasia],['Situação',c.situacao],['Atividade',c.atividade],['Município',c.municipio]].map(([k,v])=>linha(k,esc(v))).join('')+
+  (c.individual?linha('Aviso','MEI ou empresário individual: contatos e endereço não são exibidos'):[['Endereço',c.endereco],['Telefone',c.telefone],['E-mail',c.email],['Sócios',c.socios]].map(([k,v])=>linha(k,esc(v))).join(''))+
+  linha('Fontes',c.fontes.map(u=>link(u)).join('<br>'))+'</table>').join('')+
+  '<h2>Contratos (conferir um a um)</h2>'+(j.contratos.length?'<ul>'+j.contratos.map(c=>'<li>'+link(c.url,c.titulo)+'</li>').join('')+'</ul>':'<p>Nenhum localizado na busca web. Consulte PNCP e portais de transparência.</p>');
+};
+</script></body></html>
