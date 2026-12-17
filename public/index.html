@@ -11,6 +11,7 @@ table{width:100%;border-collapse:collapse;font-size:.9rem}td,th{border:1px solid
 <h1>Fiscalização de empresas: do @ ao CNPJ</h1>
 <form class="tela" id="f">
 <input id="perfil" placeholder="@empresa ou link do perfil" required>
+<input id="nome" placeholder="Nome da empresa e cidade (opcional, ajuda na busca)">
 <input id="senha" type="password" placeholder="Senha do painel" required>
 <button>Buscar</button> <button type="button" onclick="print()">Imprimir / PDF</button>
 </form>
@@ -24,11 +25,11 @@ const linha=(k,v)=>`<tr><th>${k}</th><td>${v||'não informado'}</td></tr>`;
 $('f').onsubmit=async e=>{
  e.preventDefault();$('r').innerHTML='';$('obs').hidden=true;$('obs').value='';$('msg').textContent='Buscando...';
  let j;
- try{const r=await fetch('/api/buscar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({perfil:$('perfil').value,senha:$('senha').value})});j=await r.json()}
+ try{const r=await fetch('/api/buscar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({perfil:$('perfil').value,senha:$('senha').value,nome:$('nome').value})});j=await r.json()}
  catch{$('msg').textContent='Falha na conexão com o painel.';return}
  if(j.erro){$('msg').textContent=j.erro;return}
  $('msg').textContent='';$('obs').hidden=false;
- if(!j.candidatos.length){$('r').innerHTML=`<p><b>${esc(j.perfil)}: CNPJ não encontrado.</b> Siga com o registro da evidência no processo.</p>`;return}
+ if(!j.candidatos.length){$('r').innerHTML=`<p><b>${esc(j.perfil)}: CNPJ não encontrado.</b> Páginas lidas: ${+j.paginas}. CNPJs vistos nelas: ${+j.cnpjs}. Tente informar o nome e a cidade; se não achar, registre a evidência no processo.</p>`;return}
  $('r').innerHTML=`<p>Perfil ${esc(j.perfil)}, consultado em ${esc(new Date(j.consulta).toLocaleString('pt-BR'))}</p>`+j.candidatos.map(c=>
   `<h2>${esc(c.razao)}</h2><table>`+linha('Grau de confiança',esc(c.confianca))+
   [['CNPJ',c.cnpj],['Nome fantasia',c.fantasia],['Situação',c.situacao],['Atividade',c.atividade],['Município',c.municipio]].map(([k,v])=>linha(k,esc(v))).join('')+

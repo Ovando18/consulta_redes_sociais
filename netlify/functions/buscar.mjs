@@ -23,10 +23,20 @@ export const perfil = v => {
   return /^[\w.]{3,40}$/.test(h) ? h : null;
 };
 
+// compara o @ com o nome da empresa palavra por palavra (aceita palavras extras no @)
+export function nomeCombina(handle, nome) {
+  const alvo = limpa(handle);
+  const palavras = String(nome ?? '').split(/\s+/).map(limpa)
+    .filter(p => p.length >= 3 && !['ltda', 'eireli', 'epp', 'dos', 'das'].includes(p));
+  const inteiro = limpa(nome);
+  if (inteiro.length > 4 && (inteiro.includes(alvo) || alvo.includes(inteiro))) return true;
+  return palavras.length >= 2 && palavras.every(p => alvo.includes(p));
+}
+
 async function tavily(query) {
   const r = await fetch('https://api.tavily.com/search', {
     method: 'POST',
-    headers: { Authorization: 'Bearer ' + env('TAVILY_API_KEY'), 'Content-Type': 'application/json' },
+    headers: { Authorization: 'Bearer ' + env('TAVILY_API_KEY').trim(), 'Content-Type': 'application/json' },
     body: JSON.stringify({ query, max_results: 8, include_raw_content: true }),
   });
   if (!r.ok) throw new Error('Busca falhou (Tavily HTTP ' + r.status + ')');
@@ -50,7 +60,10 @@ export default async req => {
   if (!h) return json({ erro: 'Informe um @ ou link de perfil válido.' }, 400);
 
   try {
-    const paginas = (await Promise.all([tavily(h + ' CNPJ'), tavily('"' + h + '" empresa instagram CNPJ endereço')])).flat();
+    const nome = String(corpo.nome ?? '').trim().slice(0, 80);
+    const consultas = [h + ' CNPJ', '"' + h + '" empresa instagram CNPJ endereço'];
+    if (nome) consultas.push(nome + ' CNPJ');
+    const paginas = (await Promise.all(consultas.map(tavily))).flat();
     const marca = new RegExp('(@|instagram\\.com/|facebook\\.com/|tiktok\\.com/@)' + h.replace(/\./g, '\\.') + '(?![\\w])', 'i');
     const achados = new Map();
     for (const p of paginas) {
@@ -66,9 +79,8 @@ export default async req => {
     const cand = [];
     for (const a of [...achados.values()].sort((x, y) => y.ligado - x.ligado || y.fontes.size - x.fontes.size).slice(0, 8)) {
       const d = await receita(a.cnpj);
-      const alvo = limpa(h);
-      const nomes = d ? [d.nome_fantasia, d.razao_social].map(limpa).filter(n => n.length > 4) : [];
-      const parecido = nomes.some(n => n.includes(alvo) || alvo.includes(n));
+      const parecido = !!d && [d.nome_fantasia, d.razao_social]
+        .some(n => nomeCombina(h, n) || (nome && nomeCombina(nome, n)));
       if (!a.ligado && !parecido) continue;
       const individual = d && (d.opcao_pelo_mei || d.codigo_natureza_juridica === 2135);
       cand.push({
@@ -95,7 +107,7 @@ export default async req => {
       contratos = r.filter(p => extrairCnpjs(textoDe(p)).includes(c.cnpj) || limpa(textoDe(p)).includes(limpa(c.razao)))
         .map(p => ({ titulo: p.title, url: p.url }));
     }
-    return json({ perfil: '@' + h, consulta: new Date().toISOString(), candidatos: cand, contratos });
+    return json({ perfil: '@' + h, consulta: new Date().toISOString(), candidatos: cand, contratos, paginas: paginas.length, cnpjs: achados.size });
   } catch (e) {
     return json({ erro: e.message }, 502);
   }
